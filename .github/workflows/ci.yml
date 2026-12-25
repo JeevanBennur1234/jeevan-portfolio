@@ -1,0 +1,34 @@
+name: Portfolio CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - name: Production build
+        run: npm exec -- vite build
+      - run: npm run test:browser
+      - name: Lighthouse accessibility and SEO
+        run: |
+          npm run preview -- --port 4173 --strictPort &
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:4173/ >/dev/null
+          npx --yes lighthouse@13.9.1 http://localhost:4173/ --chrome-flags="--headless" --only-categories=accessibility,seo --output=json --output-path=./lighthouse-report.json --quiet
+          node -e "for (const {title, score} of Object.values(require('./lighthouse-report.json').categories)) { console.log(title, score); if (score < 0.95) process.exitCode = 1 }"
